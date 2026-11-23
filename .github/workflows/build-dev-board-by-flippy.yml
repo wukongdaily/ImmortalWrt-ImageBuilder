@@ -16,9 +16,9 @@ on:
           - 24.10.5
           - 24.10.6
       openwrt_kernel:
-        description: "选择构建的内核 当高版本内核没有时 系统会自动挑选匹配的内核。比如radxa e52c 即便你选择了6.1.y 可能最终构建还是5.10.160"
+        description: "选择构建的内核【默认6.12.y】"
         required: false
-        default: "6.1.y"
+        default: "6.12.y"
         type: choice
         options:
           - 5.4.y
@@ -30,7 +30,7 @@ on:
       openwrt_soc:
         description: "选择开发板型号"
         required: false
-        default: "e20c"
+        default: "h68k"
         type: choice
         options:
           - e20c
@@ -58,10 +58,8 @@ on:
           - s912
           - s922x
           - s922x-n2
-
       include_docker:
-        description: |
-          是否编译 Docker 插件
+        description: "是否编译 Docker 插件"
         required: true
         default: 'no'
         type: choice
@@ -69,7 +67,7 @@ on:
           - 'yes'
           - 'no'
       skip_imagebuilder:
-        description: "直接使用底包快速构建固件, 忽略自定义插件 ----（跳过 ImageBuilder）"
+        description: "直接使用底包快速构建固件（勾选则不内置OpenClash、温度补丁失效）"
         required: false
         default: false
         type: boolean
@@ -109,38 +107,71 @@ jobs:
       - name: 处理是否替换 banner 信息
         if: ${{ github.event.inputs.skip_imagebuilder == 'false' && github.event.inputs.replace_banner == 'true' }}
         run: |
-          # 使用ImageBuilder构建 且用户勾选了替换banner时
           cp n1/99-banner.sh files/etc/uci-defaults/
-      
-      - name: Build Rootfs for Radxa and Other Boards (ImmortalWrt)
+
+      - name: H68K 板型+CPU显示修复 + 彻底移除无线 + 硬编码首页温度
         if: ${{ github.event.inputs.skip_imagebuilder != 'true' }}
         run: |
-          echo "✅ 使用 ImageBuilder 构建 rootfs"
+          mkdir -p files/etc/uci-defaults
+          mkdir -p files/sbin
+          # 覆盖 /sbin/cpuinfo，LuCI系统页读取这个输出
+          echo '#!/bin/sh' > files/sbin/cpuinfo
+          echo 'echo "Cortex-A55 x4"' >> files/sbin/cpuinfo
+          chmod +x files/sbin/cpuinfo
+
+          # 写入板型型号信息
+          echo '#!/bin/sh' > files/etc/uci-defaults/99-h68k-info
+          echo 'echo "hinlink,h68k" > /tmp/sysinfo/board_name' >> files/etc/uci-defaults/99-h68k-info
+          echo 'echo "Hinlink H68K (RK3568, 4×Cortex-A55)" > /tmp/sysinfo/model' >> files/etc/uci-defaults/99-h68k-info
+          echo 'exit 0' >> files/etc/uci-defaults/99-h68k-info
+          chmod +x files/etc/uci-defaults/99-h68k-info
+
+          # 删除LuCI无线菜单文件
+          echo '#!/bin/sh' > files/etc/uci-defaults/99-del-wifi
+          echo 'rm -f /usr/lib/lua/luci/controller/admin/wireless.lua' >> files/etc/uci-defaults/99-del-wifi
+          echo 'rm -f /usr/lib/lua/luci/view/admin_network/wireless.htm' >> files/etc/uci-defaults/99-del-wifi
+          echo 'rm -f /etc/config/wireless' >> files/etc/uci-defaults/99-del-wifi
+          echo 'exit 0' >> files/etc/uci-defaults/99-del-wifi
+          chmod +x files/etc/uci-defaults/99-del-wifi
+
+          # 【重点】硬注入首页温度行，RK3568 thermal_zone0
+          echo '#!/bin/sh' > files/etc/uci-defaults/99-insert-temp
+          echo 'sed -i "/CPU usage/a\\
+          <tr><td width=\"33%\">温度</td><td><% local f = io.open(\"/sys/class/thermal/thermal_zone0/temp\",\"r\");if f then local t = f:read(\"*a\");f:close();print(math.floor(t/1000)) end %> ℃</td></tr>
+          " /usr/lib/lua/luci/view/admin_status/index.htm' >> files/etc/uci-defaults/99-insert-temp
+          echo 'exit 0' >> files/etc/uci-defaults/99-insert-temp
+          chmod +x files/etc/uci-defaults/99-insert-temp
+
+      - name: Build Rootfs for Radxa and Other Boards (ImmortalWrt 24.10.6 + 内置OpenClash)
+        if: ${{ github.event.inputs.skip_imagebuilder != 'true' }}
+        run: |
+          echo "✅ 使用 ImageBuilder 构建 rootfs【内置OpenClash、硬编码温度、内核6.12.y】"
           profiles="generic"
           include_docker="${{ github.event.inputs.include_docker }}"
           rootfs_partsize="${{ github.event.inputs.rootfs_partsize }}"
           luci_version="${{ github.event.inputs.luci_version }}"
-          
+          PACKAGES="-kmod-cfg80211 -kmod-mac80211 -hostapd -wpa-supplicant -luci-proto-relayd lm-sensors -dnsmasq luci-app-openclash dnsmasq-full bash curl ca-bundle ip-full ruby ruby-yaml kmod-tun kmod-inet-diag unzip kmod-nft-tproxy luci-compat coreutils-nohup"
+
           IFS=',' read -r -a profile_array <<< "$profiles"
-          
           for profile in "${profile_array[@]}"; do
             echo "Building for profile: $profile"
-            
             docker run --rm -i \
-              --user root \
-              -v "${{ github.workspace }}/bin:/home/build/immortalwrt/bin" \
-              -v "${{ github.workspace }}/files/etc/uci-defaults:/home/build/immortalwrt/files/etc/uci-defaults" \
-              -v "${{ github.workspace }}/arch/arch.conf:/home/build/immortalwrt/files/etc/opkg/arch.conf" \
-              -v "${{ github.workspace }}/shell:/home/build/immortalwrt/shell" \
-              -v "${{ github.workspace }}/n1/banner:/home/build/immortalwrt/files/mnt/banner" \
-              -v "${{ github.workspace }}/n1/imm.config:/home/build/immortalwrt/.config" \
-              -v "${{ github.workspace }}/n1/build.sh:/home/build/immortalwrt/build.sh" \
-              -e PROFILE=$profile \
-              -e INCLUDE_DOCKER=$include_docker \
-              -e ROOTFS_PARTSIZE=$rootfs_partsize \
-              immortalwrt/imagebuilder:armsr-armv8-openwrt-${luci_version} /bin/bash /home/build/immortalwrt/build.sh
+            --user root \
+            -v "${{ github.workspace }}/bin:/home/build/immortalwrt/bin" \
+            -v "${{ github.workspace }}/files/etc/uci-defaults:/home/build/immortalwrt/files/etc/uci-defaults" \
+            -v "${{ github.workspace }}/files/sbin:/home/build/immortalwrt/files/sbin" \
+            -v "${{ github.workspace }}/arch/arch.conf:/home/build/immortalwrt/files/etc/opkg/arch.conf" \
+            -v "${{ github.workspace }}/shell:/home/build/immortalwrt/shell" \
+            -v "${{ github.workspace }}/n1/banner:/home/build/immortalwrt/files/mnt/banner" \
+            -v "${{ github.workspace }}/n1/imm.config:/home/build/immortalwrt/.config" \
+            -v "${{ github.workspace }}/n1/build.sh:/home/build/immortalwrt/build.sh" \
+            -e PROFILE="$profile" \
+            -e INCLUDE_DOCKER="$include_docker" \
+            -e ROOTFS_PARTSIZE="$rootfs_partsize" \
+            -e PACKAGES="$PACKAGES" \
+            immortalwrt/imagebuilder:armsr-armv8-openwrt-${luci_version} /bin/bash /home/build/immortalwrt/build.sh
           done
-          
+
       - name: Download prebuilt rootfs.tar.gz
         if: ${{ github.event.inputs.skip_imagebuilder == 'true' }}
         run: |
@@ -153,17 +184,17 @@ jobs:
       - name: 查找rootfs.tar.gz所在路径
         id: find_rootfs
         run: |
-          ROOTFS_FILE=$(find bin/targets/armsr/armv8/ -type f -name "*rootfs.tar.gz" | head -n1)
+          ROOTFS_FILE=$(find bin/targets/armsr/armv8 -type f -name "*rootfs.tar.gz" | head -n1)
           echo "✅ Found: $ROOTFS_FILE"
-          if [ ! -f "$ROOTFS_FILE" ]; then
+          if [ -z "$ROOTFS_FILE" ]; then
             echo "❌ 找不到 rootfs.tar.gz 文件"
             exit 1
           fi
           echo "file=$ROOTFS_FILE" >> $GITHUB_OUTPUT
 
-      - name: Package armsr-armv8 as ImmortalWrt for Radxa
+      - name: Package armsr-armv8 as ImmortalWrt for H68K
         uses: wukongdaily/flippy-openwrt-actions@kernel-6.1
-        if: ${{ steps.down.outputs.status }} == 'success' && !cancelled()
+        if: ${{ steps.find_rootfs.outputs.file != '' }} && !cancelled()
         env:
           OPENWRT_ARMVIRT: ${{ steps.find_rootfs.outputs.file }}
           PACKAGE_SOC: ${{ inputs.openwrt_soc }}
@@ -176,25 +207,23 @@ jobs:
         id: rename
         run: |
           FILE=$(ls ${{ env.PACKAGED_OUTPUTPATH }}/*.img.gz | head -n1)
-          echo "Image file is: $FILE"
+          echo "Image file: $FILE"
           FILENAME=$(basename "$FILE")
           echo "FILENAME=$FILENAME" >> $GITHUB_ENV
           KERNEL_VERSION=$(echo "$FILENAME" | grep -oP 'k\d+\.\d+\.\d+')
           MODEL=${{ inputs.openwrt_soc }}
           if [ -n "$PREBUILT_LUCI_VERSION" ]; then
-              echo "PREBUILT_LUCI_VERSION is not empty: $PREBUILT_LUCI_VERSION"
-              mv "$FILE" "${{ env.PACKAGED_OUTPUTPATH }}/immortalwrt-$PREBUILT_LUCI_VERSION-$MODEL-btrfs-$KERNEL_VERSION.img.gz"
+            mv "$FILE" "${{ env.PACKAGED_OUTPUTPATH }}/immortalwrt-${PREBUILT_LUCI_VERSION}-${MODEL}-btrfs-${KERNEL_VERSION}.img.gz"
           else
-              LUCI_VERSION="${{ github.event.inputs.luci_version }}"
-              mv "$FILE" "${{ env.PACKAGED_OUTPUTPATH }}/immortalwrt-$LUCI_VERSION-$MODEL-btrfs-$KERNEL_VERSION.img.gz"
+            LUCI_VERSION="${{ github.event.inputs.luci_version }}"
+            mv "$FILE" "${{ env.PACKAGED_OUTPUTPATH }}/immortalwrt-${LUCI_VERSION}-${MODEL}-btrfs-${KERNEL_VERSION}.img.gz"
           fi
-         
 
       - name: Upload firmware to GitHub Releases
         uses: softprops/action-gh-release@v3
         with:
           tag_name: flippy
-          name: ImmortalWrt for Radxa Series and Similar Devices
+          name: ImmortalWrt for Hinlink H68K
           body_path: ${{ github.workspace }}/n1/radxa.md
           files: |
             ${{ env.PACKAGED_OUTPUTPATH }}/*.img.gz

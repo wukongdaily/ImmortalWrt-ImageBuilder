@@ -8,6 +8,13 @@ name: Build 24.10.x ISO x86-64
 on:
   workflow_dispatch:
     inputs:
+      # blow is new add
+      version:
+        description: 'Release 版本号，手动输入（如 1.0 / 1.2.3 / 20261203），仅限数字 字母 点 横线'
+        required: true
+        default: '1.0'
+        type: string
+      # above is new add
       luci_version:
         description: "选择luci版本"
         required: false
@@ -143,6 +150,17 @@ jobs:
     needs: build_immortalwrt
 
     steps:
+      # blow is new add
+      - name: 🔍 校验版本号格式
+        run: |
+          V='${{ github.event.inputs.version }}'
+          if [ -z "$V" ]; then echo "❌ 版本号不能为空"; exit 1; fi
+          if ! printf '%s' "$V" | grep -Eq '^[0-9A-Za-z._-]+$'; then
+            echo "❌ 版本号只能包含数字、字母、点、下划线、横线（不能有空格或中文），当前值: [$V]"
+            exit 1
+          fi
+          echo "✅ 版本号: $V"
+      # above is new add
       - name: Download firmware artifact
         uses: actions/download-artifact@v7
         with:
@@ -163,12 +181,52 @@ jobs:
           firmware_file=$(ls *squashfs-combined-efi.img.gz)
           cd img-installer
           bash autobuild/autobuild.sh "../$firmware_file"
+      # blow is new add
+      - name: 🏷️ 重命名 ISO 与固件为版本化文件名
+        run: |
+          V='${{ github.event.inputs.version }}'
+          SRC="img-installer/output/custom-installer-x86_64.iso"
+          DST="img-installer/output/V${V}_immortalwrt_Custom-x86_64.iso"
+          if [ ! -f "$SRC" ]; then
+            echo "❌ 未找到 ISO 产物: $SRC"
+            echo "--- img-installer/output 目录内容 ---"
+            ls -lh img-installer/output/ || true
+            exit 1
+          fi
+          mv -f "$SRC" "$DST"
+          echo "✅ ISO 已重命名: $DST"
+          ls -lh "$DST"
 
+          # 固件 img.gz 也一起进这个 Release；必须在 ISO 制作完成后改名，
+          # 否则 autobuild.sh 里 ls *squashfs-combined-efi.img.gz 会找不到文件
+          IMG_SRC=$(ls *squashfs-combined-efi.img.gz 2>/dev/null | head -n1)
+          if [ -n "$IMG_SRC" ]; then
+            IMG_DST="V${V}_immortalwrt_Custom-x86_64-squashfs-combined-efi.img.gz"
+            mv -f "$IMG_SRC" "$IMG_DST"
+            echo "✅ 固件已重命名: $IMG_DST"
+            ls -lh "$IMG_DST"
+          else
+            echo "⚪️ 未找到 img.gz，本次只上传 ISO"
+          fi
+      # above is new add
+
+      # - name: 🚀 上传 ISO 到 Release
+      #   uses: softprops/action-gh-release@v3
+      #   with:
+      #     tag_name: "Custom-Installer-x86_64-ISO"
+      #     body_path: "${{ github.workspace }}/img-installer/autobuild/info.md"
+      #     files: |
+      #       img-installer/output/custom-installer-x86_64.iso
+      #     token: "${{ secrets.GITHUB_TOKEN }}"
+      # blow will replace above
       - name: 🚀 上传 ISO 到 Release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: "Custom-Installer-x86_64-ISO"
+          tag_name: "V${{ github.event.inputs.version }}_immortalwrt_Custom"
+          name: "V${{ github.event.inputs.version }}_immortalwrt_Custom"
           body_path: "${{ github.workspace }}/img-installer/autobuild/info.md"
           files: |
-            img-installer/output/custom-installer-x86_64.iso
+            img-installer/output/V${{ github.event.inputs.version }}_immortalwrt_Custom-x86_64.iso
+            V${{ github.event.inputs.version }}_immortalwrt_Custom-x86_64-squashfs-combined-efi.img.gz
           token: "${{ secrets.GITHUB_TOKEN }}"
+          fail_on_unmatched_files: true

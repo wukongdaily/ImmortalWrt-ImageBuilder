@@ -3,6 +3,13 @@ name: Build 24.10.x x86-64
 on:
   workflow_dispatch:
     inputs:
+      # blow is new add
+      version:
+        description: 'Release 版本号，手动输入（如 1.0 / 1.2.3 / 20261203），仅限数字 字母 点 横线'
+        required: true
+        default: '1.0'
+        type: string
+      # above is new add
       luci_version:
         description: "选择luci版本"
         required: false
@@ -67,6 +74,17 @@ jobs:
     runs-on: ubuntu-22.04
 
     steps:
+      # blow is new add
+      - name: 🔍 校验版本号格式
+        run: |
+          V='${{ github.event.inputs.version }}'
+          if [ -z "$V" ]; then echo "❌ 版本号不能为空"; exit 1; fi
+          if ! printf '%s' "$V" | grep -Eq '^[0-9A-Za-z._-]+$'; then
+            echo "❌ 版本号只能包含数字、字母、点、下划线、横线（不能有空格或中文），当前值: [$V]"
+            exit 1
+          fi
+          echo "✅ 版本号: $V"
+      # above is new add
       - name: Checkout code
         uses: actions/checkout@v6
 
@@ -155,13 +173,27 @@ jobs:
             echo -e "\n#### 不带docker" >> ${{ github.workspace }}/router-info.md
           fi
 
+      # - name: Upload ImmortWrt as release assets
+      #   uses: softprops/action-gh-release@v3
+      #   with:
+      #     tag_name: Autobuild-x86-64
+      #     body_path: ${{ github.workspace }}/router-info.md
+      #     files: |
+      #       ${{ github.workspace }}/bin/targets/x86/64/*squashfs-combined-efi.img.gz
+      #     token: ${{ secrets.GITHUB_TOKEN }}
+      #   env:
+      #     GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # blow will replace above
       - name: Upload ImmortWrt as release assets
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: Autobuild-x86-64
+          tag_name: "V${{ github.event.inputs.version }}_immortalwrt_Custom_x86-64"
+          name: "V${{ github.event.inputs.version }}_immortalwrt_Custom_x86-64"
           body_path: ${{ github.workspace }}/router-info.md
           files: |
             ${{ github.workspace }}/bin/targets/x86/64/*squashfs-combined-efi.img.gz
           token: ${{ secrets.GITHUB_TOKEN }}
+          fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      

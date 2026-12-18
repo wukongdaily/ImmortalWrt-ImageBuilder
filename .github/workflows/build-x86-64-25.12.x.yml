@@ -130,6 +130,12 @@ jobs:
           immortalwrt/imagebuilder:x86-64-openwrt-${luci_version} /bin/bash /home/build/immortalwrt/build.sh
           
 
+      - name: Create and verify ESXi and PVE disks
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-utils
+          bash shell/convert-vm-images.sh bin/targets/x86/64
+
       - name: Create info
         run: |
           cat > ${{ github.workspace }}/router-info.md <<EOF
@@ -141,6 +147,9 @@ jobs:
           - 🏠 **后台地址**: ${{ github.event.inputs.custom_router_ip }}
           - 👤 **用户名**: root
           - 🔑 **密码**: 无
+          - 💿 **PVE**: 下载 \`*-pve.qcow2\`，使用 \`qm disk import\` 导入
+          - 💿 **ESXi**: 下载 \`*-esxi.vmdk\`，先用 \`vmkfstools -i\` 转为 VMFS 磁盘
+          - 🖥️ **启动方式**: UEFI，关闭 Secure Boot；详见附件 virtual-machines.md
           EOF
 
           if [ "${{ github.event.inputs.include_docker }}" == "yes" ]; then
@@ -157,6 +166,11 @@ jobs:
           body_path: ${{ github.workspace }}/router-info.md
           files: |
             ${{ github.workspace }}/bin/targets/x86/64/*squashfs-combined-efi.img.gz
+            ${{ github.workspace }}/bin/targets/x86/64/*squashfs-combined-efi-pve.qcow2
+            ${{ github.workspace }}/bin/targets/x86/64/*squashfs-combined-efi-esxi.vmdk
+            ${{ github.workspace }}/bin/targets/x86/64/vm-images.sha256
+            ${{ github.workspace }}/docs/virtual-machines.md
+          fail_on_unmatched_files: true
           token: ${{ secrets.GITHUB_TOKEN }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

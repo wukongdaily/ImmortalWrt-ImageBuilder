@@ -83,6 +83,10 @@ jobs:
         run: |
           chmod +x ${{ github.workspace }}/sunxi-cortexa53/build25.sh
     
+      - name: Enable apk untrusted install (25.x)
+        run: |
+          cp -r files-25/. files/
+          echo "✅ 已集成: 固件软件包页面允许安装未签名 apk"
       - name: Select default theme
         run: |
           case "${{ github.event.inputs.luci_theme }}" in

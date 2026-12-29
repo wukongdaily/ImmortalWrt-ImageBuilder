@@ -70,7 +70,7 @@ on:
           - 'yes'
           - 'no'
       skip_imagebuilder:
-        description: "直接使用底包快速构建固件, 忽略自定义插件 ----（跳过 ImageBuilder）"
+        description: "直接使用底包快速构建固件, 忽略自定义插件 ----（跳过 ImageBuilder；注意: 跳过时【选择默认主题皮肤】也不生效）"
         required: false
         default: false
         type: boolean
@@ -113,6 +113,28 @@ jobs:
           # 使用ImageBuilder构建 且用户勾选了替换banner时
           cp n1/99-banner.sh files/etc/uci-defaults/
       
+      - name: Select default theme
+        if: ${{ github.event.inputs.skip_imagebuilder != 'true' }}
+        run: |
+          case "${{ github.event.inputs.luci_theme }}" in
+            "Argon主题")
+              echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-theme-argon"' >> shell/custom-packages.sh
+              BASE=/luci-static/argon
+              ;;
+            "Aurora极光主题")
+              echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-theme-aurora luci-app-aurora-config luci-i18n-aurora-config-zh-cn"' >> shell/custom-packages.sh
+              BASE=/luci-static/aurora
+              ;;
+            *)
+              echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-theme-carbon"' >> shell/custom-packages.sh
+              BASE=/luci-static/carbon
+              ;;
+          esac
+          {
+            echo '#!/bin/sh'
+            echo "uci set luci.main.mediaurlbase=$BASE"
+            echo 'uci commit luci'
+          } > files/etc/uci-defaults/99-theme.sh
       - name: Build Rootfs for Radxa and Other Boards (ImmortalWrt)
         if: ${{ github.event.inputs.skip_imagebuilder != 'true' }}
         run: |

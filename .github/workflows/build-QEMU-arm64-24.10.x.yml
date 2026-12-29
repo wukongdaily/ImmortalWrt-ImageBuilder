@@ -33,6 +33,11 @@ on:
         description: '设置软件包大小 单位(MB) 最大数值10240'
         required: true
         default: '2048'
+      enable_runinstaller:
+        description: "集成 Run安装器"
+        required: false
+        type: boolean
+        default: true
       enable_store:
         description: "集成 store 商店"
         required: false
@@ -67,6 +72,14 @@ jobs:
       - name: Set executable permissions
         run: chmod +x ${{ github.workspace }}/armsr-armv8/build.sh
       
+      - name: Enable Run Installer
+        run: |
+          if [ "${{ github.event.inputs.enable_runinstaller }}" == "true" ]; then
+            echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-app-run"' >> shell/custom-packages.sh
+            echo "✅ 已追加 Run安装器"
+          else
+            echo "❎ 未启用 Run安装器"
+          fi
       - name: Enable Store integration
         run: |
           if [ "${{ github.event.inputs.enable_store }}" == "true" ]; then

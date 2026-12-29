@@ -492,6 +492,11 @@ on:
         description: "请设置路由器的管理地址 格式:192.168.x.1 或 10.x.x.1"
         required: true
         default: "192.168.100.1"
+      enable_runinstaller:
+        description: "集成 Run安装器"
+        required: false
+        type: boolean
+        default: true
       enable_store:
         description: "集成 store 商店"
         required: false
@@ -552,6 +557,14 @@ jobs:
               echo "Error: PPPoE account and password must be provided when PPPoE is enabled!"
               exit 1
             fi
+          fi
+      - name: Enable Run Installer
+        run: |
+          if [ "${{ github.event.inputs.enable_runinstaller }}" == "true" ]; then
+            echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-app-run"' >> shell/apk-custom-packages.sh
+            echo "✅ 已追加 Run安装器"
+          else
+            echo "❎ 未启用 Run安装器"
           fi
       - name: Enable Store integration
         run: |

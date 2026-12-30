@@ -69,6 +69,16 @@ on:
         options:
           - 'yes'
           - 'no'
+      luci_theme:
+        description: "选择刷机后默认显示的主题。Bootstrap 为系统内置保底(不额外装包)；其余三项会追加安装并设为默认"
+        required: false
+        default: "Bootstrap（内置保底）"
+        type: choice
+        options:
+          - 'Bootstrap（内置保底）'
+          - 'Carbon主题'
+          - 'Argon主题'
+          - 'Aurora极光主题'
       skip_imagebuilder:
         description: "直接使用底包快速构建固件, 忽略自定义插件 ----（跳过 ImageBuilder；注意: 跳过时【选择默认主题皮肤】也不生效）"
         required: false
@@ -118,23 +128,30 @@ jobs:
         run: |
           case "${{ github.event.inputs.luci_theme }}" in
             "Argon主题")
-              echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-theme-argon"' >> shell/custom-packages.sh
+              echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-theme-argon luci-app-argon-config luci-i18n-argon-config-zh-cn"' >> shell/custom-packages.sh
               BASE=/luci-static/argon
               ;;
             "Aurora极光主题")
               echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-theme-aurora luci-app-aurora-config luci-i18n-aurora-config-zh-cn"' >> shell/custom-packages.sh
               BASE=/luci-static/aurora
               ;;
+            "Bootstrap（内置保底）")
+              BASE=/luci-static/bootstrap
+              ;;
             *)
               echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-theme-carbon"' >> shell/custom-packages.sh
               BASE=/luci-static/carbon
               ;;
           esac
-          {
-            echo '#!/bin/sh'
-            echo "uci set luci.main.mediaurlbase=$BASE"
-            echo 'uci commit luci'
-          } > files/etc/uci-defaults/99-theme.sh
+          if [ -n "$BASE" ]; then
+            {
+              echo '#!/bin/sh'
+              echo "uci set luci.main.mediaurlbase=$BASE"
+              echo 'uci commit luci'
+            } > files/etc/uci-defaults/99-theme.sh
+          else
+            echo "Bootstrap 主题无已知包，仅设置默认主题"
+          fi
       - name: Build Rootfs for Radxa and Other Boards (ImmortalWrt)
         if: ${{ github.event.inputs.skip_imagebuilder != 'true' }}
         run: |

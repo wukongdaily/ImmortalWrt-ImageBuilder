@@ -5,7 +5,7 @@ on:
       luci_version:
         description: "选择luci版本"
         required: false
-        default: "24.10.6"
+        default: "24.10.7"
         type: choice
         options:
           - 24.10.0
@@ -15,6 +15,7 @@ on:
           - 24.10.4
           - 24.10.5
           - 24.10.6
+          - 24.10.7
       openwrt_kernel:
         description: "选择构建的内核 当高版本内核没有时 系统会自动挑选匹配的内核。比如radxa e52c 即便你选择了6.1.y 可能最终构建还是5.10.160"
         required: false
@@ -69,7 +70,7 @@ on:
           - 'yes'
           - 'no'
       skip_imagebuilder:
-        description: "直接使用底包快速构建固件, 忽略自定义插件 ----（跳过 ImageBuilder）"
+        description: "直接使用底包快速构建固件, 忽略自定义插件 ----（跳过 ImageBuilder；注意: 跳过时【选择默认主题皮肤】也不生效）"
         required: false
         default: false
         type: boolean
@@ -112,6 +113,28 @@ jobs:
           # 使用ImageBuilder构建 且用户勾选了替换banner时
           cp n1/99-banner.sh files/etc/uci-defaults/
       
+      - name: Select default theme
+        if: ${{ github.event.inputs.skip_imagebuilder != 'true' }}
+        run: |
+          case "${{ github.event.inputs.luci_theme }}" in
+            "Argon主题")
+              echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-theme-argon"' >> shell/custom-packages.sh
+              BASE=/luci-static/argon
+              ;;
+            "Aurora极光主题")
+              echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-theme-aurora luci-app-aurora-config luci-i18n-aurora-config-zh-cn"' >> shell/custom-packages.sh
+              BASE=/luci-static/aurora
+              ;;
+            *)
+              echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-theme-carbon"' >> shell/custom-packages.sh
+              BASE=/luci-static/carbon
+              ;;
+          esac
+          {
+            echo '#!/bin/sh'
+            echo "uci set luci.main.mediaurlbase=$BASE"
+            echo 'uci commit luci'
+          } > files/etc/uci-defaults/99-theme.sh
       - name: Build Rootfs for Radxa and Other Boards (ImmortalWrt)
         if: ${{ github.event.inputs.skip_imagebuilder != 'true' }}
         run: |

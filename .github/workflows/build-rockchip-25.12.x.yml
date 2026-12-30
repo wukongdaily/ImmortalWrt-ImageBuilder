@@ -96,16 +96,22 @@ on:
           - '3G'
           - '4G'
       luci_theme:
-        description: "选择默认主题皮肤"
+        description: "选择刷机后默认显示的主题。Bootstrap 为系统内置保底(不额外装包)；其余三项会追加安装并设为默认"
         required: false
-        default: "Carbon主题"
+        default: "Bootstrap（内置保底）"
         type: choice
         options:
+          - 'Bootstrap（内置保底）'
           - 'Carbon主题'
           - 'Argon主题'
           - 'Aurora极光主题'
+      allow_unsigned_apk:
+        description: "允许安装未签名 APK（勾选后固件软件包页面自动放行；取消勾选保持系统默认）"
+        required: false
+        default: true
+        type: boolean
       enable_runinstaller:
-        description: "集成 Run安装器"
+        description: "集成 软件安装器"
         required: false
         type: boolean
         default: true
@@ -170,36 +176,47 @@ jobs:
 
       - name: Enable apk untrusted install (25.x)
         run: |
-          cp -r files-25/. files/
-          echo "✅ 已集成: 固件软件包页面允许安装未签名 apk"
+          if [ "${{ github.event.inputs.allow_unsigned_apk }}" = "true" ]; then
+            cp -r files-25/. files/
+            echo "✅ 已集成: 固件软件包页面允许安装未签名 apk"
+          else
+            echo "❎ 未勾选: 保持系统默认，不放开未签名 apk 安装"
+          fi
       - name: Select default theme
         run: |
           case "${{ github.event.inputs.luci_theme }}" in
             "Argon主题")
-              echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-theme-argon"' >> shell/apk-custom-packages.sh
+              echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-theme-argon luci-app-argon-config luci-i18n-argon-config-zh-cn"' >> shell/apk-custom-packages.sh
               BASE=/luci-static/argon
               ;;
             "Aurora极光主题")
               echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-theme-aurora luci-app-aurora-config luci-i18n-aurora-config-zh-cn"' >> shell/apk-custom-packages.sh
               BASE=/luci-static/aurora
               ;;
+            "Bootstrap（内置保底）")
+              BASE=/luci-static/bootstrap
+              ;;
             *)
               echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-theme-carbon"' >> shell/apk-custom-packages.sh
               BASE=/luci-static/carbon
               ;;
           esac
-          {
-            echo '#!/bin/sh'
-            echo "uci set luci.main.mediaurlbase=$BASE"
-            echo 'uci commit luci'
-          } > files/etc/uci-defaults/99-theme.sh
-      - name: Enable Run Installer
+          if [ -n "$BASE" ]; then
+            {
+              echo '#!/bin/sh'
+              echo "uci set luci.main.mediaurlbase=$BASE"
+              echo 'uci commit luci'
+            } > files/etc/uci-defaults/99-theme.sh
+          else
+            echo "Bootstrap 主题无已知包，仅设置默认主题"
+          fi
+      - name: Enable Software Installer (luci-app-run)
         run: |
           if [ "${{ github.event.inputs.enable_runinstaller }}" == "true" ]; then
             echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-app-run"' >> shell/apk-custom-packages.sh
-            echo "✅ 已追加 Run安装器"
+            echo "✅ 已追加 软件安装器"
           else
-            echo "❎ 未启用 Run安装器"
+            echo "❎ 未启用 软件安装器"
           fi
       - name: Enable Store integration
         run: |

@@ -44,7 +44,7 @@ on:
           - 'Argon主题'
           - 'Aurora极光主题'
       enable_runinstaller:
-        description: "集成 Run安装器"
+        description: "集成 软件安装器"
         required: false
         type: boolean
         default: true
@@ -110,13 +110,13 @@ jobs:
           else
             echo "Bootstrap 主题无已知包，仅设置默认主题"
           fi
-      - name: Enable Run Installer
+      - name: Enable Software Installer (luci-app-run)
         run: |
           if [ "${{ github.event.inputs.enable_runinstaller }}" == "true" ]; then
             echo 'CUSTOM_PACKAGES="$CUSTOM_PACKAGES luci-app-run"' >> shell/custom-packages.sh
-            echo "✅ 已追加 Run安装器"
+            echo "✅ 已追加 软件安装器"
           else
-            echo "❎ 未启用 Run安装器"
+            echo "❎ 未启用 软件安装器"
           fi
       - name: Enable Store integration
         run: |

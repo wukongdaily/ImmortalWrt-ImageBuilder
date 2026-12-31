@@ -194,12 +194,12 @@ on:
         default: false
         type: boolean
       rootfs_partsize:
-        description: '软件包大小1G固定'
+        description: '软件包大小1.5G固定（与打包脚本分区一致）'
         required: true
-        default: "1024"
+        default: "1536"
         type: choice
         options:
-          - '1024'
+          - '1536'
       builder_name:
         description: "设置打包作者的名称"
         required: true

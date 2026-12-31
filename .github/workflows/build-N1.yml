@@ -5,7 +5,7 @@ on:
       luci_version:
         description: "选择luci版本"
         required: false
-        default: "24.10.6"
+        default: "24.10.7"
         type: choice
         options:
           - 24.10.0
@@ -15,10 +15,11 @@ on:
           - 24.10.4
           - 24.10.5
           - 24.10.6
+          - 24.10.7
       openwrt_kernel:
         description: "选择构建的内核(斐讯N1)"
         required: false
-        default: "6.6.93"
+        default: "6.12.65"
         type: choice
         options:
           - 5.4.291
@@ -144,6 +145,14 @@ on:
           - 6.12.57
           - 6.12.62
           - 6.12.65
+          - 6.18.57
+          - 6.18.58
+          - 6.18.59
+          - 6.18.60
+          - 6.18.62
+          - 6.18.63
+          - 6.18.64
+          - 6.18.68
           
       include_docker:
         description: |
@@ -185,12 +194,12 @@ on:
         default: false
         type: boolean
       rootfs_partsize:
-        description: '软件包大小1G固定'
+        description: '软件包大小1.5G固定（与打包脚本分区一致）'
         required: true
-        default: "1024"
+        default: "1536"
         type: choice
         options:
-          - '1024'
+          - '1536'
       builder_name:
         description: "设置打包作者的名称"
         required: true

@@ -183,6 +183,7 @@ jobs:
         run: |
           cp ${{ github.workspace }}/bin/targets/armsr/armv8/*.qcow2 ${{ github.workspace }}
           cp ${{ github.workspace }}/bin/targets/armsr/armv8/*.vmdk ${{ github.workspace }}
+          cp ${{ github.workspace }}/bin/targets/armsr/armv8/*rootfs.tar.gz ${{ github.workspace }}
 
       - name: Upload ImmortWrt as release assets
         uses: softprops/action-gh-release@v3
@@ -193,6 +194,7 @@ jobs:
           files: |
             ${{ github.workspace }}/*.qcow2 
             ${{ github.workspace }}/*.vmdk
+            ${{ github.workspace }}/*rootfs.tar.gz
           token: ${{ secrets.GITHUB_TOKEN }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
